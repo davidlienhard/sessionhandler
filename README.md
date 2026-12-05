@@ -1,44 +1,82 @@
 # davidlienhard/sessionhandler
-🐘 php sessionhandler using a database connection
+
+Database-backed PHP session handler.
 
 [![Latest Stable Version](https://img.shields.io/packagist/v/davidlienhard/sessionhandler.svg?style=flat-square)](https://packagist.org/packages/davidlienhard/sessionhandler)
 [![Source Code](https://img.shields.io/badge/source-davidlienhard/sessionhandler-blue.svg?style=flat-square)](https://github.com/davidlienhard/sessionhandler)
 [![Software License](https://img.shields.io/badge/license-MIT-brightgreen.svg?style=flat-square)](https://github.com/davidlienhard/sessionhandler/blob/master/LICENSE)
-[![Minimum PHP Version](https://img.shields.io/badge/php-%3E%3D%208.0-8892BF.svg?style=flat-square)](https://php.net/)
+[![Minimum PHP Version](https://img.shields.io/badge/php-%3E%3D%208.4-8892BF.svg?style=flat-square)](https://php.net/)
 [![CI Status](https://github.com/davidlienhard/sessionhandler/actions/workflows/check.yml/badge.svg)](https://github.com/davidlienhard/sessionhandler/actions/workflows/check.yml)
 
-## Setup
+`davidlienhard/sessionhandler` implements PHP's `SessionHandlerInterface` and stores session data in a MySQL-compatible database through [`davidlienhard/database`](https://github.com/davidlienhard/database).
 
-You can install through `composer` with:
+## Requirements
 
+- PHP 8.4 or newer
+- A database connection implementing `DavidLienhard\Database\DatabaseInterface`
+- A `sessions` table in the database
+
+## Installation
+
+```bash
+composer require davidlienhard/sessionhandler
 ```
-composer require davidlienhard/sessionhandler:^1
+
+## Database table
+
+Create the following table:
+
+```sql
+CREATE TABLE `sessions` (
+  `sessionID` varchar(100) NOT NULL,
+  `sessionLastSave` int DEFAULT NULL,
+  `sessionData` text,
+  PRIMARY KEY (`sessionID`)
+);
 ```
 
-*Note: davidlienhard/sessionhandler requires PHP 8.0*
+The handler uses `sessionLastSave` for garbage collection and `sessionData` for the serialized session contents.
 
 ## Example
 
 ```php
 <?php declare(strict_types=1);
+
+use DavidLienhard\Database\Mysqli;
 use DavidLienhard\SessionHandler\SessionHandler;
 
-$sessionHandler = new SessionHandler($db);                          // create session handler object
-session_set_save_handler($sessionHandler);                          // set custom session handler
-session_start();                                                    // start session
+$db = new Mysqli();
+$db->connect("hostname", "username", "password", "database");
+
+$handler = new SessionHandler($db);
+session_set_save_handler($handler);
+session_start();
+
+$_SESSION["userID"] = 123;
 ```
-## Requirements
-There must be an existing database connection using [`davidlienhard/database`](https://github.com/davidlienhard/database). This database object must be passed to the constructor.
 
-### Database-Table
-A table with the name `sessions` with the following structure must exist in the database.
+Set up and register the handler before calling `session_start()`.
 
-```sql
-CREATE TABLE `sessions` (
-  `sessionID` varchar(100) NOT NULL PRIMARY KEY,
-  `sessionLastSave` int DEFAULT NULL,
-  `sessionData` text
-);
+## Garbage collection
+
+The handler deletes rows whose `sessionLastSave` timestamp is older than PHP's configured session lifetime. PHP controls garbage collection through `session.gc_probability`, `session.gc_divisor`, and `session.gc_maxlifetime`.
+
+For example:
+
+```php
+ini_set("session.gc_maxlifetime", "3600");
+ini_set("session.gc_probability", "1");
+ini_set("session.gc_divisor", "100");
+```
+
+For a large session table, scheduling `session_gc()` or PHP's session GC explicitly may be preferable to relying only on the request-driven PHP garbage collector.
+
+## Development
+
+Run the repository checks with:
+
+```bash
+composer test
 ```
 
 ## License
